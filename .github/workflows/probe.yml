@@ -1,0 +1,120 @@
+name: Smartup API Probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      endpoint:
+        description: "Probe qilinadigan endpoint nomi (bo'sh = hammasi)"
+        required: false
+        default: ""
+      probe_dates:
+        description: "Transactional date-filter nomlarini sinab topish"
+        type: boolean
+        default: true
+
+jobs:
+  probe:
+    name: Probe Smartup API endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install requests tenacity python-dotenv pandas
+
+      - name: Run probe (all endpoints)
+        if: ${{ !inputs.endpoint }}
+        env:
+          SMARTUP_BASE_URL: https://smartup.online
+          SMARTUP_USERNAME: ${{ secrets.SMARTUP_USERNAME }}
+          SMARTUP_PASSWORD: ${{ secrets.SMARTUP_PASSWORD }}
+          SMARTUP_DEFAULT_PROJECT_CODE: trade
+          SMARTUP_DEFAULT_FILIAL_IDS: "86401"
+          REQUEST_TIMEOUT: "90"
+        run: |
+          ARGS="--all"
+          if [ "${{ inputs.probe_dates }}" = "true" ]; then
+            ARGS="$ARGS --probe-dates"
+          fi
+          python -m dags.smartup.probe $ARGS --json-out probe_results.json | tee probe_stdout.txt
+
+      - name: Run probe (single endpoint)
+        if: ${{ inputs.endpoint != '' }}
+        env:
+          SMARTUP_BASE_URL: https://smartup.online
+          SMARTUP_USERNAME: ${{ secrets.SMARTUP_USERNAME }}
+          SMARTUP_PASSWORD: ${{ secrets.SMARTUP_PASSWORD }}
+          SMARTUP_DEFAULT_PROJECT_CODE: trade
+          SMARTUP_DEFAULT_FILIAL_IDS: "86401"
+          REQUEST_TIMEOUT: "90"
+        run: |
+          ARGS="--name ${{ inputs.endpoint }}"
+          if [ "${{ inputs.probe_dates }}" = "true" ]; then
+            ARGS="$ARGS --probe-dates"
+          fi
+          python -m dags.smartup.probe $ARGS --json-out probe_results.json | tee probe_stdout.txt
+
+      - name: Upload probe results (JSON + stdout)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-results-${{ github.run_id }}
+          path: |
+            probe_results.json
+            probe_stdout.txt
+          retention-days: 7
+
+      - name: Generate job summary
+        if: always()
+        run: |
+          echo "## Smartup API Probe Natijasi" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          cat probe_stdout.txt >> $GITHUB_STEP_SUMMARY || echo "(stdout yo'q)" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+
+          if [ -f probe_results.json ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "### Aniqlangan response_key va date-filter" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "| endpoint | response_key | begin_field | end_field | records | status |" >> $GITHUB_STEP_SUMMARY
+            echo "|---|---|---|---|---|---|" >> $GITHUB_STEP_SUMMARY
+            python3 - << 'PYEOF'
+          import json, sys
+
+          data = json.load(open("probe_results.json", encoding="utf-8"))
+          with open(f"{__import__('os').environ['GITHUB_STEP_SUMMARY']}", "a") as f:
+              for r in data:
+                  name  = r.get("name", "?")
+                  rk    = r.get("response_key") or "—"
+                  df    = r.get("date_filter", {})
+                  bf    = df.get("begin_field") or "—"
+                  ef    = df.get("end_field")   or "—"
+                  cnt   = r.get("record_count", 0)
+                  err   = r.get("error")
+                  http  = r.get("http_status", "?")
+                  status = f"❌ {http}" if err else f"✅ {http}"
+                  f.write(f"| `{name}` | `{rk}` | `{bf}` | `{ef}` | {cnt} | {status} |\n")
+          PYEOF
+          fi
+
+      - name: Patch config.py and push (if run on default branch)
+        if: >
+          github.ref == 'refs/heads/claude/nifty-fermi-jkg3gv' &&
+          hashFiles('probe_results.json') != ''
+        run: |
+          python scripts/patch_config.py probe_results.json
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add dags/smartup/config.py
+          git diff --cached --quiet || git commit -m "chore: update config.py response_key/date_field from API probe [skip ci]"
+          git push origin claude/nifty-fermi-jkg3gv
