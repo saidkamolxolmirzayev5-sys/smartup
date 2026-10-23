@@ -6,10 +6,6 @@ avtomatik yangilanadigan pipeline.
 
 Yakuniy `mart` jadvallari — Power BI uchun ma'lumot manbai.
 
-> Bu README **bosqichma-bosqich** to'ldirilmoqda. Hozirgi holat: 1-bosqich
-> (skeleton) tugadi, 2-3-bosqich (registry + extract client) tayyor,
-> 4-bosqich (jonli API probe) keyingi qadam.
-
 ---
 
 ## Tezkor boshlash
