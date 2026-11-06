@@ -2,7 +2,7 @@
 
 Smartup ERP (`https://smartup.online`) REST API'sidan ma'lumotlarni olib,
 tozalab (ETL), PostgreSQL'ga yuklaydigan, Apache Airflow orqali kunlik
-avtomatik yangilanadigan pipeline.
+avtomatik yangilanishga mo'ljallangan pipeline.
 
 Yakuniy `mart` jadvallari — Power BI uchun ma'lumot manbai.
 
@@ -25,8 +25,6 @@ psql "$TARGET_DB_URL" -f sql/ddl.sql
 pip install -r requirements.txt
 python -m dags.smartup.probe inventory
 
-# 5. Airflow'ni ko'tarish (8-bosqichda qo'shiladi)
-# docker compose up -d
 ```
 
 ---
@@ -54,7 +52,6 @@ Smartup API  ──┐
 
 ```
 smartup/
-├── docker-compose.yaml          # (8-bosqichda)
 ├── Dockerfile
 ├── .env.example
 ├── requirements.txt
@@ -68,7 +65,7 @@ smartup/
 │       ├── client.py            # extract (retry, chunk)
 │       ├── transform.py         # tozalash (pure funcs)
 │       ├── load.py              # upsert / truncate-insert / delete-window
-│       ├── probe.py             # jonli API probe (4-bosqich)
+│       ├── probe.py             # jonli API probe
 │       └── utils.py
 └── tests/
     └── test_transform.py
@@ -101,21 +98,24 @@ Quyidagi 5 ta jadval **qat'iy sxema** bilan (5-bo'lim — spec):
 
 To'liq DDL: [`sql/ddl.sql`](sql/ddl.sql).
 
-Qolgan endpointlar uchun sxema **probe**'dan keyin shu yerga qo'shiladi.
+Qolgan endpointlar uchun sxema probe natijalaridan keyin qo'shiladi.
 
 ---
 
-## Bosqichlar (joriy holat)
+## Joriy holat
 
-- [x] **1.** Loyiha skeleti, `.env.example`, `requirements.txt`, `Dockerfile`
-- [x] **2.** `config.py` — endpoint registry
-- [x] **3.** `auth.py` + `client.py` (retry/chunk)
-- [ ] **4.** Jonli API probe — `response_key`, date-filter nomlarini aniqlash
-- [ ] **5.** Excel namunalari bilan transform testlar
-- [ ] **6.** `ddl.sql` + 5 ta mart jadvalni end-to-end yurgizish
-- [ ] **7.** Qolgan endpointlarni qo'shish
-- [ ] **8.** `docker-compose.yaml` + 2 DAG Airflow'da
-- [ ] **9.** README to'ldirish (har jadval sxemasi)
+**Tayyor:**
+- Endpoint registry, autentifikatsiya va extract client (retry, sana bo'yicha bo'laklash)
+- `transform.py`, `load.py`, `sql/ddl.sql` va ikki DAG
+- `transform` uchun smoke testlar (`pytest`, 5 ta test)
+
+**Sinovda:**
+- DAG'lar lokal Docker'dagi Airflow'da ishga tushirilgan, lekin barqaror ishlashi hali ta'minlanmagan
+
+**Qolgan ishlar:**
+- `docker-compose.yaml`ni repo'ga qo'shish
+- Qolgan endpointlarni qo'shish va ularning sxemasini shu yerga yozish
+- Xatolarni tuzatib, kunlik yangilanishni barqaror qilish
 
 ---
 
